@@ -1,471 +1,105 @@
 # Steering Servo Calibration Tool
 
-A standalone Arduino sketch for calibrating RC servo steering endpoints on ESP32-based RC car controllers.
+A standalone sketch for finding the steering endpoints of the ESP-NOW RC car
+(`RC_Car_Brushless_Motor`, `esp-now` branch). It drives the servo exactly the way
+the car does and prints the values ready to paste into the car's
+`Model_Variables.h`.
 
-## Overview
+## Units: counts, not microseconds
 
-This tool helps you find the precise microsecond pulse width values for your steering servo's left and right endpoints, ensuring perfect wheel alignment and centering. No PS3 controller required!
-
-## Features
-
-- ✅ **Interactive Serial Interface** - Easy-to-use menu system
-- ✅ **Real-time Adjustment** - See servo movement as you type
-- ✅ **Multiple Input Methods** - Direct values, fine/coarse adjustments
-- ✅ **Visual Position Indicator** - Progress bar shows current position
-- ✅ **Safety Limits** - Prevents damage from excessive pulse widths
-- ✅ **Test Sweep Function** - Verify full range of motion
-- ✅ **Auto Center Calculation** - Computes perfect center point
-- ✅ **Code Generation** - Copy/paste ready values for your config
-
-## Hardware Requirements
-
-- ESP32 development board (MH ET LIVE ESP32MiniKit or compatible)
-- RC servo connected to GPIO 4
-- USB cable for serial communication
-- 5V power supply for servo (BEC or separate power)
-
-## Software Requirements
-
-- Arduino IDE
-- ESP32 Board Support (2.0.17 recommended)
-- ESP32Servo library (v3.0.5+)
-
-## Installation
-
-1. **Install ESP32Servo Library**
-   ```
-   Arduino IDE → Sketch → Include Library → Manage Libraries
-   Search: "ESP32Servo" → Install latest version (3.0.9)
-   ```
-
-2. **Open Calibration Sketch**
-   ```
-   File → Open → Steering_Calibration.ino
-   ```
-
-3. **Select Board**
-   ```
-   Tools → Board → ESP32 Arduino → MH ET LIVE ESP32MiniKit
-   ```
-
-4. **Upload**
-   ```
-   Sketch → Upload
-   ```
-
-## Usage Guide
-
-### Step 1: Initial Setup
-
-1. Connect your ESP32 to computer via USB
-2. Upload the `Steering_Calibration.ino` sketch
-3. Open Serial Monitor: `Tools → Serial Monitor`
-4. Set baud rate to **115200**
-5. Press reset on ESP32 if needed
-
-You should see:
-```
-╔════════════════════════════════════════════════════════════╗
-║     STEERING SERVO CALIBRATION TOOL                       ║
-║     ESP32 RC Car Controller                               ║
-╚════════════════════════════════════════════════════════════╝
-
-✓ Servo initialized on GPIO 4
-```
-
-### Step 2: Find Left Endpoint
-
-Move the servo until the wheels point **full left**:
-
-**Option A - Direct Entry:**
-```
-> 1200
-```
-Type the microsecond value and press Enter
-
-**Option B - Fine Adjustment:**
-```
-> +        (increase by 10µs)
-> -        (decrease by 10µs)
-```
-
-**Option C - Coarse Adjustment:**
-```
-> >        (increase by 50µs, use Shift + .)
-> <        (decrease by 50µs, use Shift + ,)
-```
-
-When wheels are at full left:
-```
-> l
-✓ LEFT endpoint saved: 1225µs
-```
-
-### Step 3: Find Right Endpoint
-
-Move the servo until the wheels point **full right**:
+The car drives the servo with `ledcAttach(4, 50, 16)` and `ledcWrite()`, so every
+steering value in `Model_Variables.h` is a **16-bit timer count at 50 Hz**:
 
 ```
-> 2000
+counts = us x 65536 / 20000        1 us = 3.2768 counts
+1000 us = 3277    1500 us = 4915    2000 us = 6554
 ```
 
-When wheels are at full right:
-```
-> r
-✓ RIGHT endpoint saved: 2025µs
-```
+The tool shows microseconds while you work and prints **counts** to paste, with
+the microseconds as a comment. (The previous version printed microseconds as
+`MV_servoMin 1225`; pasted into the car that is a 374 us pulse.)
 
-### Step 4: Verify Calibration
+## Requirements
 
-**Show Summary:**
-```
-> s
+- MH-ET LIVE ESP32 MiniKit, servo signal on GPIO 4, servo powered from the car's
+  BEC (not the ESP32's 3.3 V)
+- Arduino IDE with the **ESP32 core 3.x** (the same core the car uses)
+- No libraries - it uses the core's own `ledc` functions, as the car does
 
-╔════════════════════════════════════════════════╗
-║        CALIBRATION SUMMARY                     ║
-╠════════════════════════════════════════════════╣
-║ LEFT endpoint:   1225 µs  ✓                   ║
-║ RIGHT endpoint:  2025 µs  ✓                   ║
-╠════════════════════════════════════════════════╣
-║ Calculated Center: 1625 µs                     ║
-║ Total Range:       800 µs                      ║
-╠════════════════════════════════════════════════╣
-║ Add these to Model_Variables.h:                ║
-╠════════════════════════════════════════════════╣
-║ #define MV_servoMin 1225                       ║
-║ #define MV_servoMax 2025                       ║
-╚════════════════════════════════════════════════╝
-```
+## Model_Variables.h
 
-**Test Sweep:**
-```
-> t
+The tool includes its own copy of the car's `Model_Variables.h` and starts from
+the selected vehicle's current endpoints. **Select the vehicle you are
+calibrating** in that copy, the same way as in the car.
 
-Testing sweep between saved endpoints...
-→ Center (1625µs)
-→ Full LEFT (1225µs)
-→ Center (1625µs)
-→ Full RIGHT (2025µs)
-→ Center (1625µs)
-✓ Test complete
-```
+The copy can drift. When the car's file changes, copy
+`RC_Vehicle_Brushless_Motor/Model_Variables.h` over this one (and reselect the
+vehicle). The tool prints the vehicle name and its current values at start-up,
+so a stale copy shows immediately.
 
-Watch your wheels move through the full range to verify correct calibration.
+## Using it
 
-### Step 5: Update Configuration
+Serial Monitor at **115200 baud**, line ending **Newline**. Every command needs
+Enter.
 
-1. Open `Model_Variables.h` in your main RC car project
-2. Find the servo configuration section:
-   ```cpp
-   //Steering Variables:
-   #define MV_servoMin 1225
-   #define MV_servoMax 2025
-   ```
-3. Replace with your calibrated values
-4. Save the file
-5. Upload your main RC car sketch
+1. Upload. The servo moves to the vehicle's current centre.
+2. Step toward full left with `-` / `+` (10 us) or `<` / `>` (50 us), or type a
+   value. Stop when the wheels just reach their stop - **not** when the servo
+   starts to strain. Press `l`.
+3. Do the same for full right and press `r`.
+4. Set the wheels straight ahead and press `m`.
+5. `s` prints the summary and the values to paste.
+6. `t` runs a slow sweep over the saved values.
+7. `w` runs the car's connection wiggle at full speed, max-mid-min-mid at 500 ms
+   each, as `Connection_Handler.ino` does. This is the move that stalled the
+   Jeep's servo and browned the ESP32 into a reboot loop; if the board survives
+   it here, the endpoints are safe.
+8. Paste both the `.steering` block and the `MV_servo` macros into the car's
+   `Model_Variables.h`. The running code reads the macros; keep the two in step.
 
-## Command Reference
+| Command | Action |
+|---|---|
+| `1500` | Go to 1500 us (moves at 500 us/s, within the limits) |
+| `+` / `-` | 10 us |
+| `>` / `<` | 50 us |
+| `l` / `r` | Mark full left / full right |
+| `m` | Mark straight ahead |
+| `c` | Go to the marked centre |
+| `s` | Summary and values to paste |
+| `t` | Slow test sweep over the saved values |
+| `w` | The car's connection wiggle, full speed |
+| `u` | Unlock the wide range, 600-2400 us |
+| `h` / `?` | Help |
 
-### Position Control
+## Safety built in
 
-| Command | Description | Example |
-|---------|-------------|---------|
-| `1500` | Set exact position (any number) | `1500` → 1500µs |
-| `+` | Increase by 10µs | Progressive fine adjustment |
-| `-` | Decrease by 10µs | Progressive fine adjustment |
-| `>` | Increase by 50µs (Shift + .) | Quick coarse adjustment |
-| `<` | Decrease by 50µs (Shift + ,) | Quick coarse adjustment |
-| `c` | Go to calculated center | Centers between endpoints |
+- **Narrow range until you ask.** 900-2100 us by default; `u` widens it to
+  600-2400 us.
+- **No jumps.** Every move ramps at 500 us/s, so a mistyped number cannot slam
+  the steering into a stop. Only `w` moves at full speed, on purpose.
+- **Backed-off endpoints.** The saved ends sit 25 us inside where you marked
+  them, so the servo never holds against its stop.
 
-### Calibration Commands
+## What the summary tells you
 
-| Command | Description |
-|---------|-------------|
-| `l` | Save current as LEFT endpoint |
-| `r` | Save current as RIGHT endpoint |
-| `s` | Show calibration summary |
-| `t` | Test sweep between endpoints |
-
-### Other Commands
-
-| Command | Description |
-|---------|-------------|
-| `h` or `?` | Show help menu |
-
-## Visual Position Indicator
-
-The tool displays a visual representation of the servo position:
-
-```
-┌─────────────────────────────────────────────┐
-│ Current Position: 1625 µs  [··········█··········]
-│ Range: 500µs (min) ← → 2500µs (max)
-└─────────────────────────────────────────────┘
-```
-
-- `█` = Current position
-- `|` = Center point (1500µs)
-- `·` = Available range
-
-## Safety Guidelines
-
-### ⚠️ CRITICAL SAFETY WARNINGS
-
-1. **Don't Force the Servo**
-   - Never exceed the mechanical limits of your servo
-   - If you hear grinding, STOP IMMEDIATELY
-   - Reduce the pulse width if servo is struggling
-
-2. **Typical Servo Ranges**
-   - Standard RC servos: 1000µs - 2000µs
-   - High-end servos: 600µs - 2400µs
-   - Cheap servos: May have narrower range
-
-3. **Protection Limits**
-   - Tool enforces: 500µs - 2500µs (absolute limits)
-   - Start conservative, expand range gradually
-   - Don't push to absolute limits unless needed
-
-4. **Power Requirements**
-   - Servos draw high current during movement
-   - Ensure adequate power supply (BEC or separate)
-   - USB power alone may not be sufficient
-
-5. **Mechanical Stops**
-   - Steering mechanism may limit range before servo
-   - Stop when you feel resistance
-   - Don't rely on pulse width alone
+- **min / max / inverted.** You mark left and right by where the wheels point;
+  the tool sorts them into the car's `min` and `max` and works out `inverted`.
+  Without inversion the car maps stick-left to `min`; inverted, to `max`. It
+  warns if `inverted` differs from the vehicle's current setting.
+- **Centre offset.** The car maps the stick linearly from `min` to `max`, so
+  stick-centre lands on the midpoint; `mid` is used only for centring at boot
+  and in the connection wiggle. If straight ahead is more than 10 us off the
+  midpoint, the tool says so, because the car will pull that way. Fix it at the
+  servo horn, or move one end so the midpoint falls on straight ahead.
+- **Small travel.** Under 300 us of travel it suggests checking the horn and
+  linkage.
 
 ## Troubleshooting
 
-### Servo doesn't move
-
-**Check:**
-- Is servo connected to GPIO 4?
-- Is servo getting 5V power?
-- Is servo ground connected to ESP32 ground?
-- Try Serial Monitor restart (close/reopen)
-
-**Try:**
-```
-> 1500      # Standard center position
-```
-
-### Servo jitters or makes noise
-
-**Cause:** Insufficient power supply
-
-**Solution:**
-- Use external 5V BEC rated for servo current
-- Don't power servo from ESP32 3.3V pin
-- Add 100µF capacitor near servo power pins
-
-### Wheels don't center properly
-
-**Cause:** Servo arm not properly aligned
-
-**Solution:**
-1. Remove servo arm
-2. Set servo to calculated center (`c` command)
-3. Reattach arm pointing straight
-4. Recalibrate endpoints if needed
-
-### Range seems too narrow
-
-**Check:**
-- Mechanical linkages may be limiting range
-- Verify servo arm length and mounting
-- Check for binding in steering mechanism
-- May need to adjust servo horn position
-
-### Values keep changing
-
-**Cause:** Servo hitting mechanical stops
-
-**Solution:**
-- Reduce range slightly (10-20µs from each end)
-- This prevents servo from fighting against stops
-- Improves reliability and reduces wear
-
-## Understanding Servo Pulse Widths
-
-### How Servo Control Works
-
-RC servos use PWM (Pulse Width Modulation) at 50 Hz (20ms period):
-
-```
-Pulse Width:
-1000µs = Full Left
-1500µs = Center
-2000µs = Full Right
-
-Timing:
-|<- 1500µs ->|<- 18500µs low ->|
-|____/‾‾‾‾‾‾\_______|_______|    = 20ms total (50 Hz)
-```
-
-### Why Calibration Matters
-
-1. **Servo Variation**
-   - Different servos have different ranges
-   - Manufacturing tolerances affect endpoints
-   - Age and wear change characteristics
-
-2. **Mechanical Setup**
-   - Servo arm position affects throw
-   - Linkage geometry changes effective range
-   - Wheel alignment depends on endpoints
-
-3. **Centering Accuracy**
-   - Perfect center = (left + right) / 2
-   - Off-center = steering pulls to one side
-   - Drift affects straight-line tracking
-
-## Example Calibration Session
-
-```
-> 1500                          # Start at typical center
-> +                             # Adjust right
-> +
-> +
-> 1650                          # Jump to specific value
-> l                             # Save as LEFT
-✓ LEFT endpoint saved: 1650µs
-
-> 2200                          # Try right side
-> -                             # Too far, back off
-> -
-> 2100                          # Just right
-> r                             # Save as RIGHT
-✓ RIGHT endpoint saved: 2100µs
-
-> s                             # Show summary
-╔════════════════════════════════════════════════╗
-║ LEFT endpoint:   1650 µs  ✓                   ║
-║ RIGHT endpoint:  2100 µs  ✓                   ║
-║ Calculated Center: 1875 µs                     ║
-║ Total Range:       450 µs                      ║
-╚════════════════════════════════════════════════╝
-
-> t                             # Test sweep
-→ Full LEFT (1650µs)
-→ Full RIGHT (2100µs)
-→ Center (1875µs)
-✓ Test complete
-
-> s                             # Get code to copy
-Add these to Model_Variables.h:
-#define MV_servoMin 1650
-#define MV_servoMax 2100
-```
-
-## Tips & Best Practices
-
-### 1. Start Conservative
-- Begin near standard values (1000-2000µs)
-- Expand range gradually
-- Stop at first sign of mechanical resistance
-
-### 2. Fine-tune Center
-- Use `c` command to check calculated center
-- Wheels should point straight ahead
-- If not, adjust endpoints symmetrically
-
-### 3. Account for Expo Curve
-- Main code applies exponential curve to inputs
-- Center position is most important
-- Endpoints should allow full mechanical range
-
-### 4. Document Your Values
-- Write down calibrated values
-- Note which servo/vehicle they're for
-- Keep backup of working configurations
-
-### 5. Periodic Recalibration
-- Servos wear over time
-- Gears can develop slop
-- Recalibrate every 6-12 months or if drift occurs
-
-## Integration with Main Code
-
-After calibration, your `Model_Variables.h` should contain:
-
-```cpp
-//Steering Variables:
-#define MV_servoMin 1225   // Your calibrated LEFT value
-#define MV_servoMax 2025   // Your calibrated RIGHT value
-```
-
-The main RC car code uses these values:
-```cpp
-// In Steering_Control.ino
-steerServo.attach(servoPin, servoMin, servoMax);
-
-// Maps joystick (-128 to +128) to servo range
-int joystick_Pos = map(curvedPosition, -128, 128, servoMin, servoMax);
-steerServo.write(joystick_Pos);
-```
-
-## Technical Details
-
-### GPIO Configuration
-- **Pin:** GPIO 4 (matches main project)
-- **PWM Frequency:** 50 Hz (standard RC servo)
-- **Timer:** Uses ESP32PWM library timers 0-3
-
-### Pulse Width Ranges
-- **Safety Limits:** 500µs - 2500µs (enforced by tool)
-- **Standard Servos:** 1000µs - 2000µs (1ms - 2ms)
-- **Wide Range:** Some servos support 600µs - 2400µs
-
-### Memory Usage
-- **Flash:** ~15 KB
-- **RAM:** <1 KB
-- **No EEPROM:** Values not saved on power cycle
-
-## Version History
-
-### v1.0 (December 2025)
-- Initial release
-- Interactive serial interface
-- Visual position indicator
-- Test sweep function
-- Code generation output
-
-## Credits
-
-- **Author:** Claude Code
-- **Project:** ESP32 RC Car Brushed Motor Controller
-- **License:** Open Source
-- **Date:** December 2025
-
-## Related Documentation
-
-- [MIGRATION_NOTES.md](MIGRATION_NOTES.md) - ESP32 Core migration guide
-- [Model_Variables.h](Model_Variables.h) - Configuration file
-- [Steering_Control.ino](Steering_Control.ino) - Main steering code
-
-## Support
-
-If you encounter issues:
-
-1. Check wiring connections
-2. Verify power supply adequacy
-3. Review safety guidelines
-4. Consult troubleshooting section
-5. Check ESP32Servo library version
-
-## Contributing
-
-Suggestions for improvement:
-- EEPROM storage of calibration values
-- Multiple servo profiles
-- Automated endpoint detection
-- Graphical calibration interface
-
----
-
-**⚠️ Remember:** Always prioritize safety! If anything feels wrong, stop immediately and reassess.
-
-**Happy Calibrating! 🎮🚗**
+- **Servo doesn't move:** signal on GPIO 4, servo powered, servo ground common
+  with the ESP32.
+- **Board resets during `w`:** the servo is stalling at an end. Pull that end in
+  50 us and try again; check the BEC can supply the stall current.
+- **Wheels don't centre:** take the horn off, `c` to the centre, refit the horn
+  pointing straight, and re-mark.
+- **Commands do nothing:** set the Serial Monitor line ending to Newline.
